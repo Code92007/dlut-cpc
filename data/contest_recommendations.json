@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "seedId": "nowcoder-144502",
+      "title": "〖小茵杯〗Concerine Cup 1",
+      "url": "https://ac.nowcoder.com/acm/contest/144502",
+      "startAt": "2026-12-11T19:00:00+08:00",
+      "endAt": "2026-12-11T23:00:00+08:00",
+      "recommendation": "个人收集推荐。主办方介绍：共 9 题，另有两题的额外版本，难度约从 CF Div.3 A 到 Div.2 F；赛时提供 PDF 题面。适合想参加一场综合算法赛的同学。"
+    },
+    {
+      "seedId": "luogu-372249",
+      "title": "第二届“⌬杯”蓝桥杯省赛模拟赛",
+      "url": "https://www.luogu.com.cn/contest/372249",
+      "startAt": "2026-12-13T14:00:00+08:00",
+      "endAt": "2026-12-13T18:00:00+08:00",
+      "recommendation": "个人收集推荐。主办方介绍：蓝桥杯省赛模拟，2 道填空、6 道编程，共 8 题，难度约为入门到普及；不区分组别。适合首次参赛、希望提前熟悉蓝桥杯形式的同学。"
+    },
+    {
+      "seedId": "cdoj-contest-directory",
+      "title": "CDOJ 比赛目录",
+      "url": "https://cdoj.site/contest",
+      "entryType": "directory",
+      "recommendation": "个人收集的赛事发现入口。前往 CDOJ 查看公开比赛列表；具体赛事的时间和参赛要求以对应比赛页面为准。"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 const app = document.querySelector("#app");
 const nav = document.querySelector(".nav-links");
 const navToggle = document.querySelector(".nav-toggle");
-const routes = new Set(["home", "honor", "rating", "performance", "elo", "training", "resources", "photos", "admin", "pending"]);
+const routes = new Set(["home", "honor", "rating", "performance", "elo", "training", "resources", "contests", "photos", "admin", "pending"]);
 const schoolGroups = ["大连理工大学", "大连理工大学城市学院", "大连理工大学盘锦校区"];
 const state = {
   data: null,
@@ -126,6 +126,7 @@ function navigate(route, push = true) {
   updateNav(route);
   renderRoute(route);
   if (route === "admin") loadAdminSession();
+  if (route === "contests") window.ContestReminders?.load();
   if (route === "resources" && !state.resources && !state.resourcesLoading) loadResources();
   if (['performance', 'elo'].includes(route)) loadAnalytics();
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -956,15 +957,16 @@ function adminPage(data) {
   forms.pending = `${pending ? `<form id="adminConfirmMembers" class="admin-form"><h2>${escapeHtml(pending.team)}</h2><p class="contest-caption">${escapeHtml(pending.date)} · ${escapeHtml(pending.event)} · ${escapeHtml(pending.school)}</p><p class="contest-caption">${sourceLink(pending.source)}${pending.suggestedMembers?.length ? ` · 榜单队员：${pending.suggestedMembers.map(escapeHtml).join('、')}` : ''}</p><input name="honorId" type="hidden" value="${escapeHtml(pending.id)}"><div class="admin-fields">${unknownMedalInput(pending)}${Array.from({length: pending.expectedMembers || 3}, (_, index) => memberInput(`member${index + 1}`, `参赛成员 ${index + 1}`, true, pending.suggestedMembers?.[index] || '')).join('')}</div><button class="admin-button">确认成员</button></form>` : ''}${pendingTable(data, true)}`;
   forms.resources = adminResourcePage();
   forms.training = adminTrainingPage();
+  forms.contests = window.ContestReminders?.adminPage() || "";
   forms.reviews = adminReviewPage();
   forms.cpc = adminCpcPage();
   forms.rosters = adminRosterPage(data);
   forms.diffs = adminDiffPage();
   forms.photos = '<div id="adminPhotosRoot"></div>';
   return `<div class="page-shell">${heading}${message}<div class="admin-tabs" role="tablist" aria-label="管理项目">
-    ${[['members','成员'],['accounts','账号'],['names','姓名映射'],['honors','参赛成绩'],['resources','资料库'],['photos','比赛照片'],['training','训练入口'],['pending',`待确认成员 · ${(data.pendingHonors || []).length}`],['rosters','已补录名单'],['reviews',`游客审核${state.adminReviews ? ` · ${state.adminReviews.totalPendingCount ?? state.adminReviews.pendingCount}` : ''}`],['diffs',`榜单差异${state.adminDiffs ? ` · ${state.adminDiffs.pendingCount}` : ''}`],['cpc',`成员认证${state.adminCpcClaims ? ` · ${state.adminCpcClaims.pending_count}` : ''}`]].map(([view,label]) => `<button type="button" role="tab" aria-selected="${state.adminView === view}" data-admin-view="${view}">${label}</button>`).join('')}
+    ${[['members','成员'],['accounts','账号'],['names','姓名映射'],['honors','参赛成绩'],['resources','资料库'],['photos','比赛照片'],['training','训练入口'],['contests','Contests'],['pending',`待确认成员 · ${(data.pendingHonors || []).length}`],['rosters','已补录名单'],['reviews',`游客审核${state.adminReviews ? ` · ${state.adminReviews.totalPendingCount ?? state.adminReviews.pendingCount}` : ''}`],['diffs',`榜单差异${state.adminDiffs ? ` · ${state.adminDiffs.pendingCount}` : ''}`],['cpc',`成员认证${state.adminCpcClaims ? ` · ${state.adminCpcClaims.pending_count}` : ''}`]].map(([view,label]) => `<button type="button" role="tab" aria-selected="${state.adminView === view}" data-admin-view="${view}">${label}</button>`).join('')}
     </div><datalist id="adminMembers">${options}</datalist>${forms[state.adminView]}
-    ${['resources', 'training', 'cpc', 'diffs', 'photos'].includes(state.adminView) ? '' : `<section class="admin-recent"><h2>人工补录成员</h2><div class="data-table-wrap"><table class="data-table"><thead><tr><th>ID</th><th>姓名</th><th>入学年份</th><th>毕业年份</th><th>Codeforces</th></tr></thead><tbody>
+    ${['resources', 'training', 'contests', 'cpc', 'diffs', 'photos'].includes(state.adminView) ? '' : `<section class="admin-recent"><h2>人工补录成员</h2><div class="data-table-wrap"><table class="data-table"><thead><tr><th>ID</th><th>姓名</th><th>入学年份</th><th>毕业年份</th><th>Codeforces</th></tr></thead><tbody>
     ${data.members.filter(member => member.manual).map(member => `<tr><td>${member.id}</td><td>${escapeHtml(member.name)}</td><td>${escapeHtml(member.entryYear || '—')}</td><td>${escapeHtml(member.graduationYear || '—')}</td><td>${memberAccounts(member).map(accountLink).join(' / ') || '—'}</td></tr>`).join('') || '<tr><td colspan="5" class="table-empty">暂无人工补录成员</td></tr>'}
     </tbody></table></div></section>`}</div>`;
 }
@@ -974,7 +976,7 @@ async function loadAdminSession() {
     const response = await fetch('/api/admin/session', {cache: 'no-store'});
     if (!response.ok) throw new Error('登录状态加载失败');
     state.adminSession = await response.json();
-    if (state.adminSession.authenticated) await Promise.all([loadAdminReviews(), loadAdminResources(), loadAdminTraining(), loadAdminCpcClaims(), loadAdminDiffs()]);
+    if (state.adminSession.authenticated) await Promise.all([loadAdminReviews(), loadAdminResources(), loadAdminTraining(), loadAdminCpcClaims(), loadAdminDiffs(), window.ContestReminders?.loadAdmin()]);
     else {
       state.adminDiffs = null;
       state.adminDiffDecision = null;
@@ -983,6 +985,7 @@ async function loadAdminSession() {
       state.adminReviews = null;
       state.adminResources = null;
       state.adminTraining = null;
+      window.ContestReminders?.resetAdmin();
       state.adminTrainingEdit = null;
       state.adminReviewsLoading = false;
       ++state.adminReviewRequest;
@@ -1031,6 +1034,7 @@ async function adminRequest(path, body) {
 }
 
 function bindAdminEvents() {
+  window.ContestReminders?.bindAdmin();
   document.querySelector('#diffRefresh')?.addEventListener('click', () => loadAdminDiffs());
   document.querySelector('#diffStatus')?.addEventListener('change', event => {
     state.adminDiffStatus = event.target.value;
@@ -1452,7 +1456,7 @@ function trainingContestGroups(items, action) {
 
 function trainingPage(data) {
   const links = data.trainingLinks || [];
-  return `<div class="page-shell training-portal"><div class="page-heading"><div><span class="eyebrow">Training</span><h1>去训练</h1><p>看讲课、练比赛、加入团队，在 OJ 上开始做题。</p></div></div>
+  return `<div class="page-shell training-portal"><div class="page-heading"><div><span class="eyebrow">Training</span><h1>去训练</h1><p>看讲课、练比赛、加入团队，在 OJ 上开始做题。</p></div><a href="/contests" data-route="contests">Contests ↗</a></div>
     <nav class="training-shortcuts" aria-label="训练入口">${trainingKinds.map(([kind, title]) => `<a href="#training-${kind}">${title}</a>`).join('')}</nav>
     <div class="training-sections">${trainingKinds.map(([kind, title, description, action], index) => {
       const items = links.filter(item => item.kind === kind);
@@ -1513,12 +1517,13 @@ function bindPageEvents(route) {
     bindSearchInput('#memberQuery', 'memberQuery', 'rating');
   }
   if (route === "resources") bindResourceEvents();
+  if (route === "contests") window.ContestReminders?.bind();
   if (['performance', 'elo'].includes(route)) bindAnalyticsEvents(route);
 }
 
 function renderRoute(route) {
   if (!state.data) return;
-  const renderers = { home: homePage, honor: honorPage, rating: ratingPage, performance: () => performancePage(), elo: () => eloPage(), training: trainingPage, resources: resourcesPage, photos: () => '<div class="page-shell" id="photosRoot"></div>', admin: adminPage, pending: pendingPage };
+  const renderers = { home: homePage, honor: honorPage, rating: ratingPage, performance: () => performancePage(), elo: () => eloPage(), training: trainingPage, contests: () => window.ContestReminders.page(), resources: resourcesPage, photos: () => '<div class="page-shell" id="photosRoot"></div>', admin: adminPage, pending: pendingPage };
   app.innerHTML = renderers[route](state.data);
   document.title = `${route === "home" ? "DLUT CPC" : `${route[0].toUpperCase()}${route.slice(1)} · DLUT CPC`}`;
   bindPageEvents(route);

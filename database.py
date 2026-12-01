@@ -16,7 +16,7 @@ from schools import MAINTENANCE_GROUPS, school_group
 
 
 MEDAL_POINTS = {"金牌": 10, "银牌": 6, "铜牌": 3, "铁牌": 0}
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 # Explicitly confirmed by the team. The first identity is retained
 # when both profiles already exist; unrelated namesakes stay independent.
@@ -31,6 +31,9 @@ CONFIRMED_MEMBER_MERGES = (
 def load_seed_file(path: Path | str) -> dict:
     path = Path(path)
     data = json.loads(path.read_text(encoding="utf-8"))
+    recommendations = path.parent / "contest_recommendations.json"
+    if recommendations.exists():
+        data["contestRecommendations"] = json.loads(recommendations.read_text(encoding="utf-8"))["items"]
     ranklists = path.parent / "contest_ranklists.json"
     if ranklists.exists():
         data["contestRanklists"] = canonical_ranklists(json.loads(ranklists.read_text(encoding="utf-8"))["contests"])
@@ -304,6 +307,22 @@ CREATE TABLE IF NOT EXISTS training_links (
     published INTEGER NOT NULL DEFAULT 1 CHECK(published IN (0,1))
 );
 
+CREATE TABLE IF NOT EXISTS contest_reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    url TEXT NOT NULL UNIQUE,
+    entry_type TEXT NOT NULL DEFAULT 'contest' CHECK(entry_type IN ('contest','directory')),
+    recommendation TEXT NOT NULL DEFAULT '',
+    start_at TEXT NOT NULL DEFAULT '',
+    end_at TEXT NOT NULL DEFAULT '',
+    registration_deadline TEXT NOT NULL DEFAULT '',
+    published INTEGER NOT NULL DEFAULT 1 CHECK(published IN (0,1)),
+    pinned INTEGER NOT NULL DEFAULT 0 CHECK(pinned IN (0,1)),
+    cancelled INTEGER NOT NULL DEFAULT 0 CHECK(cancelled IN (0,1)),
+    version INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
 CREATE TABLE IF NOT EXISTS public_result_sources (
     provider TEXT NOT NULL,
     external_id TEXT NOT NULL,
@@ -354,6 +373,9 @@ class Database:
     def initialize(self, seed: dict | None = None) -> None:
         with self.connect() as connection:
             self._ensure_schema(connection)
+            if seed:
+                from contest_reminders import seed_contests
+                seed_contests(connection, seed.get("contestRecommendations", []))
             self._merge_confirmed_members(connection)
             if seed:
                 self._sync_site_data(connection, seed)

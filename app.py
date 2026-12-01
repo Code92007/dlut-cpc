@@ -26,6 +26,7 @@ from tools.public_sync import refresh_public_data_periodically
 from tools.public_updates import list_result_diffs, resolve_result_diff
 from historical_rating import analytics_payload
 from competition_photos import handle as photos_handle
+from contest_reminders import ContestReminders, PLATFORMS, calendar
 
 
 ROOT = Path(__file__).resolve().parent
@@ -34,7 +35,7 @@ DATA_PATH = Path(os.environ.get("SITE_DATA_PATH", ROOT / "data" / "site.json"))
 DATABASE_PATH = Path(os.environ.get("DATABASE_PATH", ROOT / "runtime" / "dlut_cpc.sqlite3"))
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8000"))
-SPA_ROUTES = {"/", "/home", "/honor", "/rating", "/performance", "/elo", "/training", "/resources", "/photos", "/admin", "/pending"}
+SPA_ROUTES = {"/", "/home", "/honor", "/rating", "/performance", "/elo", "/training", "/resources", "/contests", "/photos", "/admin", "/pending"}
 
 
 class SubmissionLimiter:
@@ -103,6 +104,36 @@ class SiteHandler(BaseHTTPRequestHandler):
         if photos_handle(self, Database(DATABASE_PATH)):
             return
         if cpc_handle(self, Database(DATABASE_PATH)):
+            return
+        contest_calendar = re.fullmatch(r"/api/contests(?:/(\d+))?/calendar\.ics", path)
+        if path in {"/api/contests", "/api/admin/contests"} or contest_calendar:
+            private = path == "/api/admin/contests"
+            if private and not self.server.admin_auth.session(self.headers.get("Cookie", "")):
+                self._send_json({"error": "请先以管理员身份登录"}, HTTPStatus.UNAUTHORIZED)
+                return
+            try:
+                items = ContestReminders(Database(DATABASE_PATH)).items(include_drafts=private)
+                if contest_calendar:
+                    contest_id = contest_calendar.group(1)
+                    if contest_id:
+                        items = [item for item in items if item["id"] == int(contest_id)]
+                        if not items:
+                            self._send_json({"error": "比赛不存在"}, HTTPStatus.NOT_FOUND)
+                            return
+                    body = calendar(items)
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "text/calendar; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="dlut-cpc-contests.ics"')
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    if not getattr(self, "_head_only", False):
+                        self.wfile.write(body)
+                else:
+                    self._send_json({"items": items, "platforms": PLATFORMS, "timezone": "Asia/Shanghai"})
+            except (OSError, ValueError, sqlite3.Error) as exc:
+                self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
             return
         if path == "/api/admin/session":
             auth = self.server.admin_auth
@@ -269,7 +300,9 @@ class SiteHandler(BaseHTTPRequestHandler):
                 return
             database = Database(DATABASE_PATH)
             source = {"name": f"管理员人工补录（{session['username']}）", "kind": "manual"}
-            if path == "/api/admin/training":
+            if path == "/api/admin/contest":
+                self._send_json({"ok": True, "id": ContestReminders(database).save(body)})
+            elif path == "/api/admin/training":
                 self._send_json({"ok": True, "id": database.save_training_link(body)})
             elif path == "/api/admin/member":
                 name = self._text(body, "name", 150, required=True)
